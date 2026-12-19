@@ -1,0 +1,62 @@
+﻿{
+  "source_channel": "",
+  "trigger_words": ["havo", "promokod", "çotal", "chotal", "ro'yxatdan", "royxatdan"],
+  "delay_seconds": 1.5,
+  "apps": {
+    "1xbet": {
+      "keywords": ["1xbet", "1x bet"],
+      "file": "images/1xbet.jpg",
+      "login": "123456789"
+    },
+    "linebet": {
+      "keywords": ["linebet", "line bet"],
+      "file": "images/linebet.jpg",
+      "login": "1914006651"
+    },
+    "888starz": {
+      "keywords": ["888starz", "888 starz", "888"],
+      "file": "images/888starz.jpg",
+      "login": "123456789"
+    },
+    "winwin": {
+      "keywords": ["winwin", "winwin.bet", "win win"],
+      "file": "images/winwin.jpg",
+      "login": "123456789"
+    },
+    "spinbetter": {
+      "keywords": ["spinbetter", "spin better"],
+      "file": "images/spinbetter.jpg",
+      "login": "123456789"
+    },
+    "mostbet": {
+      "keywords": ["mostbet", "most bet"],
+      "file": "images/mostbet.jpg",
+      "login": "123456789"
+    },
+    "melbet": {
+      "keywords": ["melbet", "mel bet"],
+      "file": "images/melbet.jpg",
+      "login": "123456789"
+    },
+    "dbbet": {
+      "keywords": ["dbbet", "db bet"],
+      "file": "images/dbbet.jpg",
+      "login": "123456789"
+    },
+    "coldbet": {
+      "keywords": ["coldbet", "cold bet"],
+      "file": "images/coldbet.jpg",
+      "login": "123456789"
+    },
+    "xparibet": {
+      "keywords": ["xparibet", "xpari bet", "xpari"],
+      "file": "images/xparibet.jpg",
+      "login": "123456789"
+    },
+    "wowbet": {
+      "keywords": ["wowbet", "wow bet"],
+      "file": "images/wowbet.jpg",
+      "login": "123456789"
+    }
+  }
+}
