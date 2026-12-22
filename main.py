@@ -297,8 +297,9 @@ async def process_channel_post(event):
     chat = await event.get_chat()
     chat_username = (getattr(chat, "username", "") or "").lower()
     chat_id_str = str(event.chat_id)
-    src = str(source_channel).lstrip("@").lower()
-    if src not in (chat_username, chat_id_str, chat_id_str.replace("-100", "")):
+    sources = [s.strip().lstrip("@").lower() for s in str(source_channel).split(",") if s.strip()]
+    chat_variants = {chat_username, chat_id_str, chat_id_str.replace("-100", "")}
+    if not any(s in chat_variants for s in sources):
         return
 
     msg = event.message
