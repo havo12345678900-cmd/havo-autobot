@@ -1,11 +1,14 @@
 import os
 import json
 import time
+import random
 import asyncio
 import logging
+from datetime import date
 from aiohttp import web
 from telethon import TelegramClient, events
 from telethon.sessions import StringSession
+from telethon.errors import MsgIdInvalidError
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -16,10 +19,22 @@ API_HASH = os.environ.get("API_HASH", "")
 STRING_SESSION = os.environ.get("STRING_SESSION", "")
 ENV_SOURCE_CHANNEL = os.environ.get("SOURCE_CHANNEL", "")
 
-# Dublikat javobdan himoya
+# Dublikat va albomdan himoya
 replied_posts = set()
-# Lichkada 24 soatda 1 odamga 1 marta javob berish uchun
+seen_groups = set()
 replied_users = {}
+
+# Bot holati va kunlik statistika
+bot_paused = False
+stats_date = str(date.today())
+stats = {"sent": {}, "errors": 0, "skipped": 0}
+
+def check_stats_date():
+    global stats_date, stats
+    today = str(date.today())
+    if today != stats_date:
+        stats_date = today
+        stats = {"sent": {}, "errors": 0, "skipped": 0}
 
 def load_data():
     with open(DATA_FILE, "r", encoding="utf-8-sig") as f:
@@ -31,31 +46,68 @@ def save_data(data):
 
 client = TelegramClient(StringSession(STRING_SESSION), API_ID, API_HASH)
 
+
 # --- SAVED MESSAGES ORQALI BOSHQARUV ---
 @client.on(events.NewMessage(chats="me"))
 async def admin_commands(event):
+    global bot_paused
     text = (event.raw_text or "").strip()
-    cmds = ("/set", "/update", "/status", "/wait", "/delay", "/autoreply", "/autoreplytext")
+    cmds = (
+        "/set", "/update", "/status", "/wait", "/delay",
+        "/autoreply", "/autoreplytext", "/stats", "/pause", "/resume"
+    )
     if not any(text.startswith(cmd) for cmd in cmds):
         return
 
     data = load_data()
 
+    if text.startswith("/pause"):
+        bot_paused = True
+        await event.reply("⏸ Bot **vaqtincha to'xtatildi** (postlarga tashlamaydi). Yoqish uchun: `/resume`")
+        return
+
+    if text.startswith("/resume"):
+        bot_paused = False
+        await event.reply("▶️ Bot **qayta yoqildi!**")
+        return
+
+    if text.startswith("/stats"):
+        check_stats_date()
+        total_sent = sum(stats["sent"].values())
+        lines = [
+            f"📈 **Kunlik hisobot ({stats_date}):**",
+            f"✅ Jami tashlandi: **{total_sent} ta**",
+            f"❌ Xatoliklar: **{stats['errors']} ta**",
+            f"⏭ O'tkazib yuborildi (o'chirilgan/albom): **{stats['skipped']} ta**\n"
+        ]
+        if stats["sent"]:
+            lines.append("**Ilovalar bo'yicha:**")
+            for k, v in sorted(stats["sent"].items(), key=lambda x: -x[1]):
+                lines.append(f"- `{k}`: **{v}** ta")
+        else:
+            lines.append("Bugun hali bironta postga tashlanmagan.")
+        await event.reply("\n".join(lines))
+        return
+
     if text.startswith("/status"):
         wait_c = data.get("wait_comments", 15)
         delay_s = data.get("delay_seconds", 15)
+        mode = "⏸ PAUZADA" if bot_paused else "▶️ ISHLAYAPTI"
         ar_on = "✅ YOQILGAN" if data.get("autoreply_enabled", False) else "❌ O'CHIQ"
         ar_text = data.get("autoreply_text", "Salom! Hozir bandman, tez orada javob beraman.")
         lines = [
-            "📊 **Joriy holat:**",
-            f"⏳ Kutish: **{wait_c} ta odam** yoki **{delay_s}s** (qaysi biri oldin kelsa)",
+            f"📊 **Joriy holat:** {mode}",
+            f"⏳ Kutish: **{wait_c} ta odam** yoki **~{delay_s}s** (random ±2s)",
             f"💬 Lichka avto-javob: **{ar_on}**",
             f"📝 Matn: `{ar_text}`\n"
         ]
         for k, v in data["apps"].items():
             parts_list = []
+            has_local_file = bool(v.get("file") and os.path.exists(v.get("file", "")))
             if v.get("photo_msg_id"):
-                parts_list.append(f"default:`{v.get('login', '-')}`✅")
+                parts_list.append(f"default:`{v.get('login', '-')}`✅(TG)")
+            elif has_local_file:
+                parts_list.append(f"default:`{v.get('login', '-')}`✅(GitHub)")
             promos = v.get("promos", {})
             for pk, pv in promos.items():
                 has_img = "✅" if pv.get("photo_msg_id") else "❌"
@@ -89,18 +141,13 @@ async def admin_commands(event):
         await event.reply(f"💬 Lichka avto-javob **{holat}**!")
         return
 
-    # Yangilangan /wait: ham odam soni, ham sekundni birga o'zgartiradi!
-    # Masalan: /wait 15 15  yoki faqat  /wait 15
     if text.startswith("/wait"):
         parts = text.split()
         if len(parts) == 2 and parts[1].isdigit():
             data["wait_comments"] = int(parts[1])
             save_data(data)
             delay_s = data.get("delay_seconds", 15)
-            await event.reply(
-                f"✅ Kutish yangilandi: **{parts[1]} ta odam** yoki **{delay_s} sekund** "
-                f"(qaysi biri oldin kelsa)."
-            )
+            await event.reply(f"✅ Kutish yangilandi: **{parts[1]} ta odam** yoki **~{delay_s}s**.")
             return
         elif len(parts) >= 3 and parts[1].isdigit():
             try:
@@ -112,33 +159,24 @@ async def admin_commands(event):
                 await event.reply(
                     f"✅ Yangilandi!\n"
                     f"- Odam soni: **{new_comments} ta**\n"
-                    f"- Maksimal kutish: **{new_delay} sekund**\n"
-                    f"*(Qaysi biri oldin kelsa, o'shanda tashlaydi.)*"
+                    f"- Kutish: **~{new_delay} sekund** (random ±2s)"
                 )
                 return
             except ValueError:
                 pass
-        await event.reply(
-            "ℹ️ **Format:**\n"
-            "`/wait 15 15` — **15 ta odam** yoki **15 sekund**\n"
-            "`/wait 15` — faqat odam sonini o'zgartirish\n"
-            "`/delay 15` — faqat sekundni o'zgartirish"
-        )
+        await event.reply("ℹ️ Format: `/wait 15 15` (odam soni va sekund)")
         return
 
     if text.startswith("/delay"):
         parts = text.split()
         if len(parts) < 2:
-            await event.reply("ℹ️ Format: `/delay 15` (sekund)")
+            await event.reply("ℹ️ Format: `/delay 15`")
             return
         try:
             data["delay_seconds"] = float(parts[1])
             save_data(data)
             wait_c = data.get("wait_comments", 15)
-            await event.reply(
-                f"✅ Vaqt yangilandi: **{wait_c} ta odam** yoki **{parts[1]} sekund** "
-                f"(qaysi biri oldin kelsa)."
-            )
+            await event.reply(f"✅ Vaqt yangilandi: **{wait_c} ta odam** yoki **~{parts[1]}s**.")
         except ValueError:
             await event.reply("❌ Faqat raqam yozing. Masalan: `/delay 15`")
         return
@@ -150,8 +188,7 @@ async def admin_commands(event):
             "`/set ilova id` (hamma promokod uchun umumiy)\n"
             "Masalan: `/set 1xbet 1920676217`\n\n"
             "Yoki alohida promokod uchun:\n"
-            "`/set linebet havo 1916056909`\n"
-            "*(Rasmni Saved Messages ga tashlab, o'sha rasmga reply qilib yozing!)*"
+            "`/set linebet havo 1916056909`"
         )
         return
 
@@ -176,10 +213,8 @@ async def admin_commands(event):
             media_msg_id = replied.id
 
     if promo_key:
-        if "promos" not in data["apps"][app_key]:
-            data["apps"][app_key]["promos"] = {}
-        if promo_key not in data["apps"][app_key]["promos"]:
-            data["apps"][app_key]["promos"][promo_key] = {}
+        data["apps"][app_key].setdefault("promos", {})
+        data["apps"][app_key]["promos"].setdefault(promo_key, {})
         data["apps"][app_key]["promos"][promo_key]["login"] = new_login
         if media_msg_id:
             data["apps"][app_key]["promos"][promo_key]["photo_msg_id"] = media_msg_id
@@ -187,11 +222,7 @@ async def admin_commands(event):
         else:
             img_status = "⚠️ Rasm biriktirilmadi (eski rasm qoldi)."
         save_data(data)
-        await event.reply(
-            f"✅ **{app_key}** (`{promo_key}`) yangilandi!\n"
-            f"- Raqam: `{new_login}`\n"
-            f"- {img_status}"
-        )
+        await event.reply(f"✅ **{app_key}** (`{promo_key}`) yangilandi!\n- Raqam: `{new_login}`\n- {img_status}")
     else:
         data["apps"][app_key]["login"] = new_login
         if media_msg_id:
@@ -200,47 +231,36 @@ async def admin_commands(event):
         else:
             img_status = "⚠️ Rasm biriktirilmadi (eski rasm qoldi)."
         save_data(data)
-        await event.reply(
-            f"✅ **{app_key}** (default) yangilandi!\n"
-            f"- Raqam: `{new_login}`\n"
-            f"- {img_status}"
-        )
+        await event.reply(f"✅ **{app_key}** (default) yangilandi!\n- Raqam: `{new_login}`\n- {img_status}")
 
 
-# --- FAQAT LICHKA (SHAXSIY XABARLAR) UCHUN AVTO-JAVOB ---
+# --- FAQAT LICHKA UCHUN AVTO-JAVOB ---
 @client.on(events.NewMessage(incoming=True))
 async def dm_autoreply(event):
     if not event.is_private:
         return
-
     sender = await event.get_sender()
     if not sender or getattr(sender, "bot", False):
         return
-
     me = await client.get_me()
     if sender.id == me.id:
         return
-
     data = load_data()
     if not data.get("autoreply_enabled", False):
         return
-
     now = time.time()
-    last_time = replied_users.get(sender.id, 0)
-    if now - last_time < 86400:
+    if now - replied_users.get(sender.id, 0) < 86400:
         return
-
     replied_users[sender.id] = now
     reply_text = data.get("autoreply_text", "Salom! Hozir bandman, tez orada javob beraman.")
     await asyncio.sleep(1.5)
     await event.reply(reply_text)
-    logger.info(f"Lichkada avto-javob yuborildi -> user_id: {sender.id}")
 
 
-# --- ASOSIY KANAL KUZATUVCHI ---
-@client.on(events.NewMessage())
-async def channel_watcher(event):
-    if not event.is_channel:
+# --- ASOSIY POSTNI QAYTA ISHLASH FUNKSIYASI ---
+async def process_channel_post(event):
+    global bot_paused
+    if bot_paused or not event.is_channel:
         return
 
     data = load_data()
@@ -258,6 +278,12 @@ async def channel_watcher(event):
     msg = event.message
     if msg.id in replied_posts:
         return
+
+    # Albom (bir nechta rasm) dublikatidan himoya
+    if msg.grouped_id:
+        if msg.grouped_id in seen_groups:
+            return
+        seen_groups.add(msg.grouped_id)
 
     text = (msg.raw_text or "").lower()
     file_name = (msg.file.name.lower() if msg.file and msg.file.name else "")
@@ -284,34 +310,42 @@ async def channel_watcher(event):
             chosen_promo = pk
             login = pv.get("login", "")
             photo_msg_id = pv.get("photo_msg_id")
+            local_file = None
             break
     else:
         login = matched_app.get("login", "")
         photo_msg_id = matched_app.get("photo_msg_id")
+        local_file = matched_app.get("file")
 
-    if not photo_msg_id:
+    # Avval Telegram (Saved Messages) rasmini tekshiradi, bo'lmasa GitHub faylidan oladi!
+    file_to_send = None
+    if photo_msg_id:
+        saved_msg = await client.get_messages("me", ids=photo_msg_id)
+        if saved_msg and saved_msg.media:
+            file_to_send = saved_msg.media
+
+    if not file_to_send and local_file and os.path.exists(local_file):
+        file_to_send = local_file
+
+    if not file_to_send:
         promo_hint = f" {chosen_promo}" if chosen_promo else ""
         await client.send_message(
             "me",
-            f"⚠️ **{matched_key}**{promo_hint} posti chiqdi, lekin rasm biriktirilmagan!"
+            f"⚠️ **{matched_key}**{promo_hint} posti chiqdi, lekin rasm topilmadi (Saved Messages da ham, `{local_file}` da ham)!"
         )
         return
 
     caption = str(login).strip()
+    replied_posts.add(msg.id)
+    check_stats_date()
 
     try:
-        saved_msg = await client.get_messages("me", ids=photo_msg_id)
-        if not saved_msg or not saved_msg.media:
-            await client.send_message("me", f"❌ **{matched_key}** rasmi Saved Messages dan topilmadi.")
-            return
-
-        replied_posts.add(msg.id)
-
         target_comments = int(data.get("wait_comments", 15))
-        max_wait_seconds = float(data.get("delay_seconds", 15))
+        base_delay = float(data.get("delay_seconds", 15))
+        # Tasodifiy (random ±2s) kutish vaqti
+        max_wait_seconds = max(3.0, base_delay + random.uniform(-2.0, 2.0))
         waited = 0.0
 
-        # 15 ta odam YOKI 15 sekund (qaysi biri oldin kelsa, o'shanda tashlaydi!)
         if target_comments > 0 and max_wait_seconds > 0:
             while waited < max_wait_seconds:
                 step = min(1.5, max_wait_seconds - waited)
@@ -329,16 +363,37 @@ async def channel_watcher(event):
 
         await client.send_file(
             entity=event.chat_id,
-            file=saved_msg.media,
+            file=file_to_send,
             caption=caption,
             comment_to=msg.id
         )
         tag = f" ({chosen_promo})" if chosen_promo else ""
+        stats["sent"][matched_key] = stats["sent"].get(matched_key, 0) + 1
         await client.send_message("me", f"✅ **{matched_key}**{tag} postiga tashlandi: `{caption}` ({waited:.1f}s)")
         logger.info(f"Izoh yuborildi: {matched_key}{tag} -> {caption}")
+
+    except MsgIdInvalidError:
+        stats["skipped"] += 1
+        logger.warning(f"Post o'chirilgan yoki komment yopiq ({matched_key}), jimgina o'tkazib yuborildi.")
     except Exception as e:
-        logger.error(f"Xatolik ({matched_key}): {e}")
-        await client.send_message("me", f"❌ Xatolik ({matched_key}): {e}")
+        err_text = str(e)
+        if "GetDiscussionMessageRequest" in err_text or "message ID used in the peer was invalid" in err_text:
+            stats["skipped"] += 1
+            logger.warning(f"Albom/o'chirilgan post ({matched_key}): {err_text}")
+        else:
+            stats["errors"] += 1
+            logger.error(f"Xatolik ({matched_key}): {e}")
+            await client.send_message("me", f"❌ Xatolik ({matched_key}): {e}")
+
+
+# Yangi postlar va TAHRIRLANGAN postlarni tutish
+@client.on(events.NewMessage())
+async def channel_watcher(event):
+    await process_channel_post(event)
+
+@client.on(events.MessageEdited())
+async def channel_editor_watcher(event):
+    await process_channel_post(event)
 
 
 # --- UptimeRobot uchun veb-server ---
