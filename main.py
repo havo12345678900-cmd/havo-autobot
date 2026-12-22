@@ -417,9 +417,10 @@ async def process_channel_post(event):
 async def channel_watcher(event):
     await process_channel_post(event)
 
-@client.on(events.MessageEdited())
-async def channel_editor_watcher(event):
-    await process_channel_post(event)
+# MessageEdited o'chirildi - bitta postga 2 marta javob bermasligi uchun
+# @client.on(events.MessageEdited())
+# async def channel_editor_watcher(event):
+#     await process_channel_post(event)
 
 
 # --- UptimeRobot uchun veb-server ---
