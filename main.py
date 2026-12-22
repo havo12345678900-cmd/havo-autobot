@@ -10,9 +10,6 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 DATA_FILE = "data.json"
-IMAGES_DIR = "images"
-os.makedirs(IMAGES_DIR, exist_ok=True)
-
 API_ID = int(os.environ.get("API_ID", "0"))
 API_HASH = os.environ.get("API_HASH", "")
 STRING_SESSION = os.environ.get("STRING_SESSION", "")
@@ -31,47 +28,76 @@ def save_data(data):
 
 client = TelegramClient(StringSession(STRING_SESSION), API_ID, API_HASH)
 
-# --- B-VARIANT: Saved Messages orqali rasm va ID yangilash ---
-# Foydalanish: Saved Messages ga rasm tashlab tagiga "/update linebet 1914006651" yozasiz
+# --- SAVED MESSAGES ORQALI BOSHQARUV ---
+# Foydalanish:
+# 1) Saved Messages ga rasm tashlang.
+# 2) O'sha rasmga REPLY qilib (yoki rasm tagiga) yozing:
+#    /set linebet 1914006651 HAVO
+#    (promokod ixtiyoriy: /set linebet 1914006651)
+# 3) Holatni ko'rish uchun: /status
 @client.on(events.NewMessage(chats="me"))
 async def admin_commands(event):
     text = (event.raw_text or "").strip()
-    if not text.startswith("/update") and not text.startswith("/status"):
+    if not (text.startswith("/set") or text.startswith("/update") or text.startswith("/status")):
         return
 
     data = load_data()
 
     if text.startswith("/status"):
-        lines = ["?? **Joriy ilovalar holati:**"]
+        lines = ["📊 **Joriy ilovalar holati:**"]
         for k, v in data["apps"].items():
-            exists = "?" if os.path.exists(v["file"]) else "? rasm yo'q"
-            lines.append(f"- {k}: {v['login']} ({exists})")
+            promo = v.get("promo", "-")
+            has_img = "✅ rasm bor" if v.get("photo_msg_id") else "❌ rasm yo'q"
+            lines.append(f"- **{k}**: ID `{v.get('login', '-')}` | Promo `{promo}` ({has_img})")
         await event.reply("\n".join(lines))
         return
 
     parts = text.split()
     if len(parts) < 3:
-        await event.reply("?? Format: /update ilova_nomi yangi_login\nMasalan: /update linebet 1914006651")
+        await event.reply(
+            "ℹ️ **Format:**\n"
+            "`/set ilova_nomi id promokod`\n"
+            "Masalan:\n"
+            "`/set linebet 1914006651 HAVO`\n\n"
+            "*(Yangi rasmni Saved Messages ga tashlab, o'sha rasmga reply qilib yozing!)*"
+        )
         return
 
     app_key = parts[1].lower()
     new_login = parts[2].strip()
+    new_promo = parts[3].strip() if len(parts) >= 4 else None
 
     if app_key not in data["apps"]:
-        await event.reply(f"? {app_key} topilmadi. Mavjudlari: " + ", ".join(data["apps"].keys()))
+        await event.reply(f"❌ `{app_key}` topilmadi. Mavjudlari: " + ", ".join(data["apps"].keys()))
         return
 
     data["apps"][app_key]["login"] = new_login
+    if new_promo is not None:
+        data["apps"][app_key]["promo"] = new_promo
 
+    # Rasmni tekshirish: xabarning o'zida bormi yoki reply qilingan xabardami?
+    media_msg_id = None
     if event.photo or event.document:
-        img_path = os.path.join(IMAGES_DIR, f"{app_key}.jpg")
-        await event.download_media(file=img_path)
-        data["apps"][app_key]["file"] = img_path
-        save_data(data)
-        await event.reply(f"? **{app_key}** yangilandi!\n- Login: {new_login}\n- Yangi rasm saqlandi.")
+        media_msg_id = event.id
+    elif event.is_reply:
+        replied = await event.get_reply_message()
+        if replied and (replied.photo or replied.document):
+            media_msg_id = replied.id
+
+    if media_msg_id:
+        data["apps"][app_key]["photo_msg_id"] = media_msg_id
+        img_status = "✅ Yangi rasm (Saved Messages ID) saqlandi!"
     else:
-        save_data(data)
-        await event.reply(f"? **{app_key}** logini {new_login} ga o'zgardi! (Rasm eski holicha qoldi.)")
+        img_status = "⚠️ Rasm biriktirilmadi (eski rasm o'zgarishsiz qoldi)."
+
+    save_data(data)
+    promo_text = data["apps"][app_key].get("promo", "-")
+    await event.reply(
+        f"✅ **{app_key}** yangilandi!\n"
+        f"- ID: `{new_login}`\n"
+        f"- Promokod: `{promo_text}`\n"
+        f"- {img_status}"
+    )
 
 
 # --- ASOSIY KUZATUVCHI ---
@@ -115,28 +141,40 @@ async def channel_watcher(event):
     if not matched_app:
         return
 
-    image_path = matched_app["file"]
-    caption = f"?????: {matched_app['login']}"
-
-    if not os.path.exists(image_path):
-        await client.send_message("me", f"?? **{matched_key}** posti chiqdi, lekin rasm topilmadi: {image_path}")
+    photo_msg_id = matched_app.get("photo_msg_id")
+    if not photo_msg_id:
+        await client.send_message("me", f"⚠️ **{matched_key}** posti chiqdi, lekin rasm biriktirilmagan! (`/set {matched_key} ID PROMO` yuboring)")
         return
 
+    # Izoh matni (ID + agar promokod bo'lsa promokod ham qo'shiladi)
+    login = matched_app.get("login", "")
+    promo = matched_app.get("promo", "")
+    if promo:
+        caption = f"ID: {login}\nPromokod: {promo}"
+    else:
+        caption = f"ID: {login}"
+
     try:
+        saved_msg = await client.get_messages("me", ids=photo_msg_id)
+        if not saved_msg or not saved_msg.media:
+            await client.send_message("me", f"❌ **{matched_key}** rasmi Saved Messages dan topilmadi (o'chirib yuborilgan bo'lishi mumkin).")
+            return
+
         replied_posts.add(msg.id)
         delay = float(data.get("delay_seconds", 1.5))
         await asyncio.sleep(delay)
+
         await client.send_file(
             entity=event.chat_id,
-            file=image_path,
+            file=saved_msg.media,
             caption=caption,
             comment_to=msg.id
         )
-        await client.send_message("me", f"? **{matched_key}** postiga izoh tashlandi!\n{caption}")
+        await client.send_message("me", f"✅ **{matched_key}** postiga izoh tashlandi!\n{caption}")
         logger.info(f"Izoh yuborildi: {matched_key} (Post ID: {msg.id})")
     except Exception as e:
         logger.error(f"Xatolik ({matched_key}): {e}")
-        await client.send_message("me", f"? Xatolik ({matched_key}): {e}")
+        await client.send_message("me", f"❌ Xatolik ({matched_key}): {e}")
 
 
 # --- UptimeRobot uchun veb-server ---
@@ -162,4 +200,3 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
-
