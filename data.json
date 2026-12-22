@@ -1,62 +1,78 @@
 {
   "source_channel": "",
-  "trigger_words": ["havo", "promokod", "çotal", "chotal", "ro'yxatdan", "royxatdan"],
-  "delay_seconds": 1.5,
+  "trigger_words": [
+    "havo",
+    "çotal",
+    "chotal",
+    "чотал",
+    "promokod",
+    "промокод",
+    "ro'yxatdan",
+    "royxatdan",
+    "ройхатдан",
+    "ройхаттан",
+    "skrinshot",
+    "скриншот",
+    "kament",
+    "каментарий"
+  ],
+  "wait_comments": 15,
+  "delay_seconds": 15,
   "apps": {
     "1xbet": {
-      "keywords": ["1xbet", "1x bet"],
+      "keywords": ["1xbet", "1x bet", "1хбет", "1х бет", "1xb", "хбет"],
       "file": "images/1xbet.jpg",
-      "login": "123456789"
+      "login": "1920676217"
     },
     "linebet": {
-      "keywords": ["linebet", "line bet"],
+      "keywords": ["linebet", "line bet", "лайнбет"],
       "file": "images/linebet.jpg",
-      "login": "1914006651"
+      "login": "1920685879"
     },
     "888starz": {
-      "keywords": ["888starz", "888 starz", "888"],
+      "keywords": ["888starz", "888 starz", "888", "старз"],
       "file": "images/888starz.jpg",
-      "login": "123456789"
+      "login": "1920725085"
     },
     "winwin": {
-      "keywords": ["winwin", "winwin.bet", "win win"],
+      "keywords": ["winwin", "winwin.bet", "win win", "винвин"],
       "file": "images/winwin.jpg",
-      "login": "123456789"
+      "login": "1920695889"
     },
     "spinbetter": {
-      "keywords": ["spinbetter", "spin better"],
+      "keywords": ["spinbetter", "spin better", "спинбеттер"],
       "file": "images/spinbetter.jpg",
-      "login": "123456789"
+      "login": "1920706349"
     },
     "mostbet": {
-      "keywords": ["mostbet", "most bet"],
+      "keywords": ["mostbet", "most bet", "мосбет", "мостбет"],
       "file": "images/mostbet.jpg",
-      "login": "123456789"
+      "login": "287266202"
     },
     "melbet": {
-      "keywords": ["melbet", "mel bet"],
+      "keywords": ["melbet", "mel bet", "мелбет"],
       "file": "images/melbet.jpg",
-      "login": "123456789"
+      "login": "1920713105"
     },
     "dbbet": {
-      "keywords": ["dbbet", "db bet"],
+      "keywords": ["dbbet", "db bet", "дббет"],
       "file": "images/dbbet.jpg",
       "login": "123456789"
     },
     "coldbet": {
-      "keywords": ["coldbet", "cold bet"],
+      "keywords": ["coldbet", "cold bet", "колдбет"],
       "file": "images/coldbet.jpg",
-      "login": "123456789"
+      "login": "1920717417"
     },
     "xparibet": {
-      "keywords": ["xparibet", "xpari bet", "xpari"],
+      "keywords": ["xparibet", "xpari bet", "xpari", "хпари"],
       "file": "images/xparibet.jpg",
       "login": "123456789"
     },
     "wowbet": {
-      "keywords": ["wowbet", "wow bet"],
+      "keywords": ["wowbet", "wow bet", "вовбет", "ваубет"],
       "file": "images/wowbet.jpg",
-      "login": "123456789"
+      "login": "1920722909"
     }
   }
 }
