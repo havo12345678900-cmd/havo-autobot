@@ -1,4 +1,7 @@
 ﻿session.txt
+run_session.py
+make_session_now.py
+get_session_visible.py
+get_id.py
 __pycache__/
-*.pyc
-.env
+*.session
