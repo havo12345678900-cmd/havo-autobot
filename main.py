@@ -1,4 +1,4 @@
-﻿import os
+import os
 import json
 import asyncio
 import logging
@@ -26,7 +26,7 @@ def load_data():
         return json.load(f)
 
 def save_data(data):
-    with open(DATA_FILE, "w", encoding="utf-8-sig") as f:
+    with open(DATA_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
 
 client = TelegramClient(StringSession(STRING_SESSION), API_ID, API_HASH)
@@ -42,23 +42,23 @@ async def admin_commands(event):
     data = load_data()
 
     if text.startswith("/status"):
-        lines = ["📊 **Joriy ilovalar holati:**"]
+        lines = ["?? **Joriy ilovalar holati:**"]
         for k, v in data["apps"].items():
-            exists = "✅" if os.path.exists(v["file"]) else "❌ rasm yo'q"
-            lines.append(f"• {k}: {v['login']} ({exists})")
+            exists = "?" if os.path.exists(v["file"]) else "? rasm yo'q"
+            lines.append(f"� {k}: {v['login']} ({exists})")
         await event.reply("\n".join(lines))
         return
 
     parts = text.split()
     if len(parts) < 3:
-        await event.reply("ℹ️ Format: /update ilova_nomi yangi_login\nMasalan: /update linebet 1914006651")
+        await event.reply("?? Format: /update ilova_nomi yangi_login\nMasalan: /update linebet 1914006651")
         return
 
     app_key = parts[1].lower()
     new_login = parts[2].strip()
 
     if app_key not in data["apps"]:
-        await event.reply(f"❌ {app_key} topilmadi. Mavjudlari: " + ", ".join(data["apps"].keys()))
+        await event.reply(f"? {app_key} topilmadi. Mavjudlari: " + ", ".join(data["apps"].keys()))
         return
 
     data["apps"][app_key]["login"] = new_login
@@ -68,10 +68,10 @@ async def admin_commands(event):
         await event.download_media(file=img_path)
         data["apps"][app_key]["file"] = img_path
         save_data(data)
-        await event.reply(f"✅ **{app_key}** yangilandi!\n• Login: {new_login}\n• Yangi rasm saqlandi.")
+        await event.reply(f"? **{app_key}** yangilandi!\n� Login: {new_login}\n� Yangi rasm saqlandi.")
     else:
         save_data(data)
-        await event.reply(f"✅ **{app_key}** logini {new_login} ga o'zgardi! (Rasm eski holicha qoldi.)")
+        await event.reply(f"? **{app_key}** logini {new_login} ga o'zgardi! (Rasm eski holicha qoldi.)")
 
 
 # --- ASOSIY KUZATUVCHI ---
@@ -116,10 +116,10 @@ async def channel_watcher(event):
         return
 
     image_path = matched_app["file"]
-    caption = f"Логин: {matched_app['login']}"
+    caption = f"?????: {matched_app['login']}"
 
     if not os.path.exists(image_path):
-        await client.send_message("me", f"⚠️ **{matched_key}** posti chiqdi, lekin rasm topilmadi: {image_path}")
+        await client.send_message("me", f"?? **{matched_key}** posti chiqdi, lekin rasm topilmadi: {image_path}")
         return
 
     try:
@@ -132,11 +132,11 @@ async def channel_watcher(event):
             caption=caption,
             comment_to=msg.id
         )
-        await client.send_message("me", f"✅ **{matched_key}** postiga izoh tashlandi!\n{caption}")
+        await client.send_message("me", f"? **{matched_key}** postiga izoh tashlandi!\n{caption}")
         logger.info(f"Izoh yuborildi: {matched_key} (Post ID: {msg.id})")
     except Exception as e:
         logger.error(f"Xatolik ({matched_key}): {e}")
-        await client.send_message("me", f"❌ Xatolik ({matched_key}): {e}")
+        await client.send_message("me", f"? Xatolik ({matched_key}): {e}")
 
 
 # --- UptimeRobot uchun veb-server ---
