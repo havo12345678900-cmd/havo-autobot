@@ -22,11 +22,11 @@ ENV_SOURCE_CHANNEL = os.environ.get("SOURCE_CHANNEL", "")
 replied_posts = set()
 
 def load_data():
-    with open(DATA_FILE, "r", encoding="utf-8") as f:
+    with open(DATA_FILE, "r", encoding="utf-8-sig") as f:
         return json.load(f)
 
 def save_data(data):
-    with open(DATA_FILE, "w", encoding="utf-8") as f:
+    with open(DATA_FILE, "w", encoding="utf-8-sig") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
 
 client = TelegramClient(StringSession(STRING_SESSION), API_ID, API_HASH)
@@ -162,3 +162,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+
