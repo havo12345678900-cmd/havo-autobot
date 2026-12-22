@@ -1,5 +1,6 @@
 import os
 import json
+import time
 import asyncio
 import logging
 from aiohttp import web
@@ -17,6 +18,8 @@ ENV_SOURCE_CHANNEL = os.environ.get("SOURCE_CHANNEL", "")
 
 # Dublikat javobdan himoya
 replied_posts = set()
+# Lichkada 24 soatda 1 odamga 1 marta javob berish uchun
+replied_users = {}
 
 def load_data():
     with open(DATA_FILE, "r", encoding="utf-8-sig") as f:
@@ -29,14 +32,17 @@ def save_data(data):
 client = TelegramClient(StringSession(STRING_SESSION), API_ID, API_HASH)
 
 # --- SAVED MESSAGES ORQALI BOSHQARUV ---
-# /set linebet 1914006651 HAVO  (rasmga reply qilib yozing)
-# /wait 10   -> 10 ta odam komment yozishini kutadi (0 = o'chirish)
-# /delay 10  -> agar /wait 0 bo'lsa, 10 sekund kutib tashlaydi
-# /status    -> joriy holatni ko'rish
+# Promokod bo'yicha saqlash (rasmga REPLY qilib yozing):
+#   /set linebet havo 1916056909
+#   /set linebet qulaylik 1914006651
+#   /set linebet motor 1918889999
+# Yoki oddiy (promokodsiz):
+#   /set linebet 1916056909
 @client.on(events.NewMessage(chats="me"))
 async def admin_commands(event):
     text = (event.raw_text or "").strip()
-    if not any(text.startswith(cmd) for cmd in ("/set", "/update", "/status", "/wait", "/delay")):
+    cmds = ("/set", "/update", "/status", "/wait", "/delay", "/autoreply", "/autoreplytext")
+    if not any(text.startswith(cmd) for cmd in cmds):
         return
 
     data = load_data()
@@ -44,15 +50,48 @@ async def admin_commands(event):
     if text.startswith("/status"):
         wait_c = data.get("wait_comments", 10)
         delay_s = data.get("delay_seconds", 10)
+        ar_on = "✅ YOQILGAN" if data.get("autoreply_enabled", False) else "❌ O'CHIQ"
+        ar_text = data.get("autoreply_text", "Salom! Hozir bandman, tez orada javob beraman.")
         lines = [
-            "📊 **Joriy ilovalar holati:**",
-            f"⏳ Kutish: **{wait_c} ta odam** | Sekund: **{delay_s}s**\n"
+            "📊 **Joriy holat:**",
+            f"⏳ Kutish: **{wait_c} ta odam** | Sekund: **{delay_s}s**",
+            f"💬 Lichka avto-javob: **{ar_on}**",
+            f"📝 Matn: `{ar_text}`\n"
         ]
         for k, v in data["apps"].items():
-            promo = v.get("promo", "-")
-            has_img = "✅ rasm bor" if v.get("photo_msg_id") else "❌ rasm yo'q"
-            lines.append(f"- **{k}**: ID `{v.get('login', '-')}` | Promo `{promo}` ({has_img})")
+            promos = v.get("promos", {})
+            if promos:
+                p_list = []
+                for pk, pv in promos.items():
+                    has_img = "✅" if pv.get("photo_msg_id") else "❌"
+                    p_list.append(f"`{pk}`:{pv.get('login', '-')}{has_img}")
+                lines.append(f"- **{k}**: " + " | ".join(p_list))
+            else:
+                has_img = "✅ rasm bor" if v.get("photo_msg_id") else "❌ rasm yo'q"
+                lines.append(f"- **{k}**: `{v.get('login', '-')}` ({has_img})")
         await event.reply("\n".join(lines))
+        return
+
+    if text.startswith("/autoreplytext"):
+        new_text = text[len("/autoreplytext"):].strip()
+        if not new_text:
+            await event.reply("ℹ️ Format: `/autoreplytext Salom! Hozir bandman, tez orada javob beraman.`")
+            return
+        data["autoreply_text"] = new_text
+        save_data(data)
+        await event.reply(f"✅ Avto-javob matni yangilandi:\n`{new_text}`")
+        return
+
+    if text.startswith("/autoreply"):
+        parts = text.split()
+        if len(parts) < 2 or parts[1].lower() not in ("on", "off"):
+            await event.reply("ℹ️ Format: `/autoreply on` yoki `/autoreply off`")
+            return
+        enabled = parts[1].lower() == "on"
+        data["autoreply_enabled"] = enabled
+        save_data(data)
+        holat = "✅ YOQILDI" if enabled else "❌ O'CHIRILDI"
+        await event.reply(f"💬 Lichka avto-javob **{holat}**!")
         return
 
     if text.startswith("/wait"):
@@ -82,24 +121,29 @@ async def admin_commands(event):
     if len(parts) < 3:
         await event.reply(
             "ℹ️ **Format:**\n"
-            "`/set ilova_nomi id promokod`\n"
+            "`/set ilova promokod id`\n"
             "Masalan:\n"
-            "`/set linebet 1914006651 HAVO`\n\n"
-            "*(Yangi rasmni Saved Messages ga tashlab, o'sha rasmga reply qilib yozing!)*"
+            "`/set linebet havo 1916056909`\n"
+            "`/set linebet qulaylik 1914006651`\n"
+            "`/set linebet motor 1918889999`\n\n"
+            "Yoki oddiy: `/set linebet 1916056909`\n"
+            "*(Rasmni Saved Messages ga tashlab, o'sha rasmga reply qilib yozing!)*"
         )
         return
 
     app_key = parts[1].lower()
-    new_login = parts[2].strip()
-    new_promo = parts[3].strip() if len(parts) >= 4 else None
-
     if app_key not in data["apps"]:
         await event.reply(f"❌ `{app_key}` topilmadi. Mavjudlari: " + ", ".join(data["apps"].keys()))
         return
 
-    data["apps"][app_key]["login"] = new_login
-    if new_promo is not None:
-        data["apps"][app_key]["promo"] = new_promo
+    # 4 ta qism bo'lsa: /set linebet havo 1916056909
+    if len(parts) >= 4:
+        promo_key = parts[2].lower()
+        new_login = parts[3].strip()
+    else:
+        # 3 ta qism bo'lsa: /set linebet 1916056909
+        promo_key = None
+        new_login = parts[2].strip()
 
     media_msg_id = None
     if event.photo or event.document:
@@ -109,23 +153,69 @@ async def admin_commands(event):
         if replied and (replied.photo or replied.document):
             media_msg_id = replied.id
 
-    if media_msg_id:
-        data["apps"][app_key]["photo_msg_id"] = media_msg_id
-        img_status = "✅ Yangi rasm (Saved Messages ID) saqlandi!"
+    if promo_key:
+        if "promos" not in data["apps"][app_key]:
+            data["apps"][app_key]["promos"] = {}
+        if promo_key not in data["apps"][app_key]["promos"]:
+            data["apps"][app_key]["promos"][promo_key] = {}
+        data["apps"][app_key]["promos"][promo_key]["login"] = new_login
+        if media_msg_id:
+            data["apps"][app_key]["promos"][promo_key]["photo_msg_id"] = media_msg_id
+            img_status = "✅ Yangi rasm saqlandi!"
+        else:
+            img_status = "⚠️ Rasm biriktirilmadi (eski rasm qoldi)."
+        save_data(data)
+        await event.reply(
+            f"✅ **{app_key}** (`{promo_key}`) yangilandi!\n"
+            f"- Raqam: `{new_login}`\n"
+            f"- {img_status}"
+        )
     else:
-        img_status = "⚠️ Rasm biriktirilmadi (eski rasm o'zgarishsiz qoldi)."
+        data["apps"][app_key]["login"] = new_login
+        if media_msg_id:
+            data["apps"][app_key]["photo_msg_id"] = media_msg_id
+            img_status = "✅ Yangi rasm saqlandi!"
+        else:
+            img_status = "⚠️ Rasm biriktirilmadi (eski rasm qoldi)."
+        save_data(data)
+        await event.reply(
+            f"✅ **{app_key}** yangilandi!\n"
+            f"- Raqam: `{new_login}`\n"
+            f"- {img_status}"
+        )
 
-    save_data(data)
-    promo_text = data["apps"][app_key].get("promo", "-")
-    await event.reply(
-        f"✅ **{app_key}** yangilandi!\n"
-        f"- ID: `{new_login}`\n"
-        f"- Promokod: `{promo_text}`\n"
-        f"- {img_status}"
-    )
+
+# --- FAQAT LICHKA (SHAXSIY XABARLAR) UCHUN AVTO-JAVOB ---
+@client.on(events.NewMessage(incoming=True))
+async def dm_autoreply(event):
+    if not event.is_private:
+        return
+
+    sender = await event.get_sender()
+    if not sender or getattr(sender, "bot", False):
+        return
+
+    me = await client.get_me()
+    if sender.id == me.id:
+        return
+
+    data = load_data()
+    if not data.get("autoreply_enabled", False):
+        return
+
+    now = time.time()
+    last_time = replied_users.get(sender.id, 0)
+    if now - last_time < 86400:
+        return
+
+    replied_users[sender.id] = now
+    reply_text = data.get("autoreply_text", "Salom! Hozir bandman, tez orada javob beraman.")
+    await asyncio.sleep(1.5)
+    await event.reply(reply_text)
+    logger.info(f"Lichkada avto-javob yuborildi -> user_id: {sender.id}")
 
 
-# --- ASOSIY KUZATUVCHI ---
+# --- ASOSIY KANAL KUZATUVCHI ---
 @client.on(events.NewMessage())
 async def channel_watcher(event):
     if not event.is_channel:
@@ -165,24 +255,39 @@ async def channel_watcher(event):
     if not matched_app:
         return
 
-    photo_msg_id = matched_app.get("photo_msg_id")
+    # Post matnidan promokodni aniqlash (masalan: havo, qulaylik, motor)
+    chosen_promo = None
+    promos_dict = matched_app.get("promos", {})
+    for pk, pv in promos_dict.items():
+        if pk.lower() in combined:
+            chosen_promo = pk
+            login = pv.get("login", "")
+            photo_msg_id = pv.get("photo_msg_id")
+            break
+    else:
+        # Agar maxsus promokod topilmasa, oddiy default qiymatni oladi
+        login = matched_app.get("login", "")
+        photo_msg_id = matched_app.get("photo_msg_id")
+
     if not photo_msg_id:
-        await client.send_message("me", f"⚠️ **{matched_key}** posti chiqdi, lekin rasm biriktirilmagan! (`/set {matched_key} ID PROMO` yuboring)")
+        promo_hint = f" {chosen_promo}" if chosen_promo else ""
+        await client.send_message(
+            "me",
+            f"⚠️ **{matched_key}**{promo_hint} posti chiqdi, lekin rasm biriktirilmagan!"
+        )
         return
 
-    login = matched_app.get("login", "")
-    promo = matched_app.get("promo", "")
-    caption = f"ID: {login}\nPromokod: {promo}" if promo else f"ID: {login}"
+    # HECH QANDAY "ID:" yoki "Promokod:" yozuvsiz, FAQAT SOF RAQAM!
+    caption = str(login).strip()
 
     try:
         saved_msg = await client.get_messages("me", ids=photo_msg_id)
         if not saved_msg or not saved_msg.media:
-            await client.send_message("me", f"❌ **{matched_key}** rasmi Saved Messages dan topilmadi (o'chirib yuborilgan bo'lishi mumkin).")
+            await client.send_message("me", f"❌ **{matched_key}** rasmi Saved Messages dan topilmadi.")
             return
 
         replied_posts.add(msg.id)
 
-        # --- KUTISH QISMI: 10 ta odam yozishini kutish yoki sekund ---
         target_comments = int(data.get("wait_comments", 10))
         delay_seconds = float(data.get("delay_seconds", 10))
         waited = 0
@@ -207,8 +312,9 @@ async def channel_watcher(event):
             caption=caption,
             comment_to=msg.id
         )
-        await client.send_message("me", f"✅ **{matched_key}** postiga izoh tashlandi!\n{caption}")
-        logger.info(f"Izoh yuborildi: {matched_key} (Post ID: {msg.id})")
+        tag = f" ({chosen_promo})" if chosen_promo else ""
+        await client.send_message("me", f"✅ **{matched_key}**{tag} postiga tashlandi: `{caption}`")
+        logger.info(f"Izoh yuborildi: {matched_key}{tag} -> {caption}")
     except Exception as e:
         logger.error(f"Xatolik ({matched_key}): {e}")
         await client.send_message("me", f"❌ Xatolik ({matched_key}): {e}")
