@@ -1,4 +1,4 @@
-﻿{
+{
   "source_channel": "",
   "trigger_words": ["havo", "promokod", "çotal", "chotal", "ro'yxatdan", "royxatdan"],
   "delay_seconds": 1.5,
