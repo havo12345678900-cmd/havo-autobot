@@ -45,7 +45,7 @@ async def admin_commands(event):
         lines = ["?? **Joriy ilovalar holati:**"]
         for k, v in data["apps"].items():
             exists = "?" if os.path.exists(v["file"]) else "? rasm yo'q"
-            lines.append(f"• {k}: {v['login']} ({exists})")
+            lines.append(f"- {k}: {v['login']} ({exists})")
         await event.reply("\n".join(lines))
         return
 
@@ -68,7 +68,7 @@ async def admin_commands(event):
         await event.download_media(file=img_path)
         data["apps"][app_key]["file"] = img_path
         save_data(data)
-        await event.reply(f"? **{app_key}** yangilandi!\n• Login: {new_login}\n• Yangi rasm saqlandi.")
+        await event.reply(f"? **{app_key}** yangilandi!\n- Login: {new_login}\n- Yangi rasm saqlandi.")
     else:
         save_data(data)
         await event.reply(f"? **{app_key}** logini {new_login} ga o'zgardi! (Rasm eski holicha qoldi.)")
