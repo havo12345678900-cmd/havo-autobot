@@ -1,0 +1,16 @@
+﻿services:
+  - type: web
+    name: havo-autobot
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    envVars:
+      - key: API_ID
+        sync: false
+      - key: API_HASH
+        sync: false
+      - key: STRING_SESSION
+        sync: false
+      - key: SOURCE_CHANNEL
+        sync: false
