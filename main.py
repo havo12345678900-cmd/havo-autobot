@@ -29,27 +29,53 @@ def save_data(data):
 client = TelegramClient(StringSession(STRING_SESSION), API_ID, API_HASH)
 
 # --- SAVED MESSAGES ORQALI BOSHQARUV ---
-# Foydalanish:
-# 1) Saved Messages ga rasm tashlang.
-# 2) O'sha rasmga REPLY qilib (yoki rasm tagiga) yozing:
-#    /set linebet 1914006651 HAVO
-#    (promokod ixtiyoriy: /set linebet 1914006651)
-# 3) Holatni ko'rish uchun: /status
+# /set linebet 1914006651 HAVO  (rasmga reply qilib yozing)
+# /wait 10   -> 10 ta odam komment yozishini kutadi (0 = o'chirish)
+# /delay 10  -> agar /wait 0 bo'lsa, 10 sekund kutib tashlaydi
+# /status    -> joriy holatni ko'rish
 @client.on(events.NewMessage(chats="me"))
 async def admin_commands(event):
     text = (event.raw_text or "").strip()
-    if not (text.startswith("/set") or text.startswith("/update") or text.startswith("/status")):
+    if not any(text.startswith(cmd) for cmd in ("/set", "/update", "/status", "/wait", "/delay")):
         return
 
     data = load_data()
 
     if text.startswith("/status"):
-        lines = ["📊 **Joriy ilovalar holati:**"]
+        wait_c = data.get("wait_comments", 10)
+        delay_s = data.get("delay_seconds", 10)
+        lines = [
+            "📊 **Joriy ilovalar holati:**",
+            f"⏳ Kutish: **{wait_c} ta odam** | Sekund: **{delay_s}s**\n"
+        ]
         for k, v in data["apps"].items():
             promo = v.get("promo", "-")
             has_img = "✅ rasm bor" if v.get("photo_msg_id") else "❌ rasm yo'q"
             lines.append(f"- **{k}**: ID `{v.get('login', '-')}` | Promo `{promo}` ({has_img})")
         await event.reply("\n".join(lines))
+        return
+
+    if text.startswith("/wait"):
+        parts = text.split()
+        if len(parts) < 2 or not parts[1].isdigit():
+            await event.reply("ℹ️ Format: `/wait 10` (0 = odam sanashni o'chirish)")
+            return
+        data["wait_comments"] = int(parts[1])
+        save_data(data)
+        await event.reply(f"✅ Kutish rejimi yangilandi: **{parts[1]} ta odam** komment yozishini kutadi.")
+        return
+
+    if text.startswith("/delay"):
+        parts = text.split()
+        if len(parts) < 2:
+            await event.reply("ℹ️ Format: `/delay 10` (sekund)")
+            return
+        try:
+            data["delay_seconds"] = float(parts[1])
+            save_data(data)
+            await event.reply(f"✅ Kechikish vaqti yangilandi: **{parts[1]} sekund**.")
+        except ValueError:
+            await event.reply("❌ Faqat raqam yozing. Masalan: `/delay 10`")
         return
 
     parts = text.split()
@@ -75,7 +101,6 @@ async def admin_commands(event):
     if new_promo is not None:
         data["apps"][app_key]["promo"] = new_promo
 
-    # Rasmni tekshirish: xabarning o'zida bormi yoki reply qilingan xabardami?
     media_msg_id = None
     if event.photo or event.document:
         media_msg_id = event.id
@@ -111,7 +136,6 @@ async def channel_watcher(event):
     if not source_channel:
         return
 
-    # Kanal mosligini tekshirish
     chat = await event.get_chat()
     chat_username = (getattr(chat, "username", "") or "").lower()
     chat_id_str = str(event.chat_id)
@@ -146,13 +170,9 @@ async def channel_watcher(event):
         await client.send_message("me", f"⚠️ **{matched_key}** posti chiqdi, lekin rasm biriktirilmagan! (`/set {matched_key} ID PROMO` yuboring)")
         return
 
-    # Izoh matni (ID + agar promokod bo'lsa promokod ham qo'shiladi)
     login = matched_app.get("login", "")
     promo = matched_app.get("promo", "")
-    if promo:
-        caption = f"ID: {login}\nPromokod: {promo}"
-    else:
-        caption = f"ID: {login}"
+    caption = f"ID: {login}\nPromokod: {promo}" if promo else f"ID: {login}"
 
     try:
         saved_msg = await client.get_messages("me", ids=photo_msg_id)
@@ -161,8 +181,25 @@ async def channel_watcher(event):
             return
 
         replied_posts.add(msg.id)
-        delay = float(data.get("delay_seconds", 1.5))
-        await asyncio.sleep(delay)
+
+        # --- KUTISH QISMI: 10 ta odam yozishini kutish yoki sekund ---
+        target_comments = int(data.get("wait_comments", 10))
+        delay_seconds = float(data.get("delay_seconds", 10))
+        waited = 0
+
+        if target_comments > 0:
+            while waited < 60:
+                await asyncio.sleep(2)
+                waited += 2
+                try:
+                    replies = await client.get_messages(event.chat_id, reply_to=msg.id, limit=1)
+                    if replies.total >= target_comments:
+                        logger.info(f"{target_comments} ta komment yetdi! ({waited}s kutildi)")
+                        break
+                except Exception:
+                    break
+        else:
+            await asyncio.sleep(delay_seconds)
 
         await client.send_file(
             entity=event.chat_id,
