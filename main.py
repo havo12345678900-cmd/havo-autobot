@@ -1,4 +1,4 @@
-
+﻿
 import os, base64, aiohttp
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
 GITHUB_REPO = os.environ.get("GITHUB_REPO", "")
@@ -67,8 +67,15 @@ def load_data():
         return json.load(f)
 
 def save_data(data):
+    raw = json.dumps(data, indent=2, ensure_ascii=False)
     with open(DATA_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
+        f.write(raw)
+    try:
+        asyncio.get_running_loop().create_task(
+            upload_to_github("data.json", raw.encode("utf-8"), "Auto update data.json")
+        )
+    except RuntimeError:
+        pass
 
 client = TelegramClient(StringSession(STRING_SESSION), API_ID, API_HASH)
 
