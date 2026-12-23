@@ -395,6 +395,9 @@ async def process_channel_post(event):
         elif max_wait_seconds > 0:
             await asyncio.sleep(get_smart_delay(max_wait_seconds))
 
+                _chk_app = app_key if 'app_key' in locals() else ''
+        if _chk_app and not is_app_allowed(_chk_app):
+            return
         await client.send_file(
             entity=event.chat_id,
             file=file_to_send,
@@ -607,6 +610,56 @@ async def _cmd_stats(event):
     )
 # === /HAVO AUTOBOT PRO v2 ===
 
+# === HAVO AUTOBOT PRO v3 (Promo/Ilova Filtrlash: /mode, /only) ===
+_reply_mode = "auto"      # "auto" | "only" | "off"
+_allowed_apps = set()     # Faqat ruxsat berilgan ilovalar (masalan: {"1xbet", "dbbet"})
+
+def is_app_allowed(app_key):
+    """Agar /only yoqilgan bo'lsa, faqat ro'yxatdagi ilovalarni o'tkazadi"""
+    if _reply_mode == "off":
+        return False
+    if _reply_mode == "only":
+        return str(app_key).strip().lower() in _allowed_apps
+    return True
+
+@client.on(events.NewMessage(outgoing=True, pattern=r'^/mode(?:\s+(.+))?$'))
+async def _cmd_mode(event):
+    global _reply_mode, _allowed_apps
+    arg = (event.pattern_match.group(1) or "").strip().lower()
+    if not arg:
+        apps_list = ", ".join(f"`{a}`" for a in sorted(_allowed_apps)) or "barchasi"
+        await event.reply(
+            f"🎛 **JORIY REJIM:** `{_reply_mode}`\n"
+            f"• Ruxsat etilgan ilovalar: {apps_list}\n\n"
+            "**O'zgartirish uchun:**\n"
+            "• `/mode auto` — farqi yo'q, hammasini avto tashlaydi\n"
+            "• `/mode only 1xbet dbbet` — faqat ko'rsatilgan 1–4 ta ilovani tashlaydi\n"
+            "• `/mode off` — vaqtincha to'xtatish"
+        )
+        return
+
+    if arg == "auto":
+        _reply_mode = "auto"
+        _allowed_apps.clear()
+        await event.reply("✅ **Rejim: AUTO.** Endi barcha mos ilovalarni tashlaydi.")
+    elif arg == "off":
+        _reply_mode = "off"
+        await event.reply("⛔ **Rejim: OFF.** Promokodlar tashlanmaydi.")
+    elif arg.startswith("only "):
+        names = [x.strip() for x in arg[5:].replace(",", " ").split() if x.strip()]
+        if not names:
+            await event.reply("ℹ️ Misol: `/mode only 1xbet dbbet`")
+            return
+        _reply_mode = "only"
+        _allowed_apps = set(names)
+        await event.reply(
+            f"🎯 **Rejim: ONLY.** Endi faqat mana shular tashlanadi:\n"
+            + ", ".join(f"`{x}`" for x in sorted(_allowed_apps))
+        )
+    else:
+        await event.reply("ℹ️ Noma'lum rejim. `/mode` yozib namunalarni ko'ring.")
+# === /HAVO AUTOBOT PRO v3 ===
+
 
 if __name__ == "__main__":
     asyncio.run(main())
@@ -643,6 +696,7 @@ def _start_keep_alive_thread():
 
 _start_keep_alive_thread()
 # === /AUTO KEEP-ALIVE ===
+
 
 
 
