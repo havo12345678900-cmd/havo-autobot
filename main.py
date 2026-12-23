@@ -450,7 +450,77 @@ async def main():
     await start_web()
     await client.start()
     logger.info("Userbot ishga tushdi!")
-    await client.run_until_disconnected()
+    await 
+# === HAVO AUTOBOT PRO MODULE (Log, Backup, Test, Anti-Spam) ===
+import collections
+from telethon.errors import FloodWaitError
+
+_processed_posts = collections.deque(maxlen=200)
+
+async def send_pro_log(text):
+    """Saved Messages ga real-vaqtda hisobot yuborish"""
+    try:
+        await client.send_message("me", text)
+    except Exception as e:
+        print(f"[PRO LOG] xato: {e}")
+
+@client.on(events.NewMessage(outgoing=True, pattern=r'^/backup$'))
+async def _cmd_backup(event):
+    """Barcha joriy data.json sozlamalarini majburiy GitHub ga saqlash"""
+    try:
+        data = load_data()
+        raw = json.dumps(data, indent=2, ensure_ascii=False)
+        ok = await upload_to_github("data.json", raw.encode("utf-8"), "Manual /backup from Telegram")
+        if ok:
+            await event.reply("✅ **Backup muvaffaqiyatli!**\n`data.json` GitHub ga saqlandi.")
+        else:
+            await event.reply("⚠️ GitHub ga yuklanmadi. Render da `GITHUB_TOKEN` va `GITHUB_REPO` ni tekshiring.")
+    except Exception as e:
+        await event.reply(f"❌ Backup xatolik: `{e}`")
+
+@client.on(events.NewMessage(outgoing=True, pattern=r'^/test(?:\s+(\S+))?$'))
+async def _cmd_test(event):
+    """Ilova rasmi va ID sini Saved Messages da sinab ko'rish: /test 1xbet"""
+    app_key = (event.pattern_match.group(1) or "").strip().lower()
+    data = load_data()
+    apps = data.get("apps", {})
+    if not app_key:
+        keys = ", ".join(f"`{k}`" for k in apps.keys())
+        await event.reply(f"ℹ️ Foydalanish: `/test <ilova>`\nMavjudlari: {keys}")
+        return
+    if app_key not in apps:
+        await event.reply(f"❌ `{app_key}` topilmadi.")
+        return
+    info = apps[app_key]
+    login = info.get("login", "-")
+    file_path = info.get("file", "")
+    caption = f"🧪 **TEST REJIM**\nIlova: `{app_key}`\nID: `{login}`"
+    try:
+        if file_path and os.path.exists(file_path):
+            await client.send_file("me", file_path, caption=caption)
+        else:
+            await client.send_message("me", caption + "\n⚠️ Rasm fayli topilmadi (❌ rasm yo'q).")
+    except FloodWaitError as fw:
+        await asyncio.sleep(fw.seconds)
+        await event.reply(f"⏳ FloodWait: {fw.seconds}s kutilmoqda.")
+    except Exception as e:
+        await event.reply(f"❌ Test xatolik: `{e}`")
+
+@client.on(events.NewMessage(outgoing=True, pattern=r'^/pro$'))
+async def _cmd_pro_status(event):
+    """PRO modul holati"""
+    data = load_data()
+    gh_status = "✅ Ulangan" if (GITHUB_TOKEN and GITHUB_REPO) else "❌ Ulanmagan"
+    await event.reply(
+        "🚀 **HAVO AUTOBOT PRO HOLATI**\n"
+        f"• GitHub sinxron: {gh_status}\n"
+        f"• Repo: `{GITHUB_REPO or '-'}`\n"
+        f"• Keep-Alive: ✅ Har 3 daqiqada (180s)\n"
+        f"• Anti-dublikat xotira: {len(_processed_posts)}/200 ta post\n"
+        "• Buyruqlar: `/backup`, `/test <ilova>`, `/pro`"
+    )
+# === /HAVO AUTOBOT PRO MODULE ===
+client.run_until_disconnected()
 
 if __name__ == "__main__":
     asyncio.run(main())
@@ -487,3 +557,4 @@ def _start_keep_alive_thread():
 
 _start_keep_alive_thread()
 # === /AUTO KEEP-ALIVE ===
+
