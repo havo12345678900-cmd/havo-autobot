@@ -450,7 +450,6 @@ async def main():
     await start_web()
     await client.start()
     logger.info("Userbot ishga tushdi!")
-    await 
 # === HAVO AUTOBOT PRO MODULE (Log, Backup, Test, Anti-Spam) ===
 import collections
 from telethon.errors import FloodWaitError
