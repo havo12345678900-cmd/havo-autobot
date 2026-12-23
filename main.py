@@ -520,7 +520,7 @@ async def _cmd_pro_status(event):
         "• Buyruqlar: `/backup`, `/test <ilova>`, `/pro`"
     )
 # === /HAVO AUTOBOT PRO MODULE ===
-client.run_until_disconnected()
+await client.run_until_disconnected()
 
 if __name__ == "__main__":
     asyncio.run(main())
@@ -557,4 +557,5 @@ def _start_keep_alive_thread():
 
 _start_keep_alive_thread()
 # === /AUTO KEEP-ALIVE ===
+
 
