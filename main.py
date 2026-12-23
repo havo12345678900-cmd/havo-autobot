@@ -454,3 +454,36 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+
+
+# === AUTO KEEP-ALIVE (Har 3 daqiqada o'zini uyg'otish) ===
+async def _keep_alive_pinger():
+    import urllib.request
+    ping_url = os.environ.get("RENDER_EXTERNAL_URL") or "https://havo-autobot.onrender.com"
+    while True:
+        try:
+            await asyncio.sleep(180)
+            req = urllib.request.Request(ping_url, headers={"User-Agent": "KeepAlive/1.0"}, method="HEAD")
+            await asyncio.to_thread(urllib.request.urlopen, req, timeout=15)
+        except Exception as e:
+            print(f"[KeepAlive] xatolik: {e}")
+
+def _start_keep_alive_thread():
+    import threading
+    import time
+    import urllib.request
+    ping_url = os.environ.get("RENDER_EXTERNAL_URL") or "https://havo-autobot.onrender.com"
+    def _runner():
+        while True:
+            time.sleep(180)
+            try:
+                req = urllib.request.Request(ping_url, headers={"User-Agent": "KeepAlive/1.0"}, method="HEAD")
+                with urllib.request.urlopen(req, timeout=15):
+                    pass
+            except Exception as e:
+                print(f"[KeepAlive] xatolik: {e}")
+    t = threading.Thread(target=_runner, daemon=True)
+    t.start()
+
+_start_keep_alive_thread()
+# === /AUTO KEEP-ALIVE ===
