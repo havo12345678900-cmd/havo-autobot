@@ -661,6 +661,146 @@ async def _cmd_mode(event):
 # === /HAVO AUTOBOT PRO v3 ===
 
 
+
+# === HAVO AUTOBOT PRO v5 (Avto Promokod -> ID/Rasm bog'lamasi: /setpromo) ===
+@client.on(events.NewMessage(outgoing=True, pattern=r'^/setpromo\s+(\S+)\s+(\S+)\s+(\S+)
+    asyncio.run(main())
+
+
+# === AUTO KEEP-ALIVE (Har 3 daqiqada o'zini uyg'otish) ===
+async def _keep_alive_pinger():
+    import urllib.request
+    ping_url = os.environ.get("RENDER_EXTERNAL_URL") or "https://havo-autobot.onrender.com"
+    while True:
+        try:
+            await asyncio.sleep(180)
+            req = urllib.request.Request(ping_url, headers={"User-Agent": "KeepAlive/1.0"}, method="HEAD")
+            await asyncio.to_thread(urllib.request.urlopen, req, timeout=15)
+        except Exception as e:
+            print(f"[KeepAlive] xatolik: {e}")
+
+def _start_keep_alive_thread():
+    import threading
+    import time
+    import urllib.request
+    ping_url = os.environ.get("RENDER_EXTERNAL_URL") or "https://havo-autobot.onrender.com"
+    def _runner():
+        while True:
+            time.sleep(180)
+            try:
+                req = urllib.request.Request(ping_url, headers={"User-Agent": "KeepAlive/1.0"}, method="HEAD")
+                with urllib.request.urlopen(req, timeout=15):
+                    pass
+            except Exception as e:
+                print(f"[KeepAlive] xatolik: {e}")
+    t = threading.Thread(target=_runner, daemon=True)
+    t.start()
+
+_start_keep_alive_thread()
+# === /AUTO KEEP-ALIVE ===
+
+
+
+
+
+
+
+))
+async def _cmd_setpromo(event):
+    """Misol: /setpromo dbbet pul 1920676217 (xabarga rasm biriktirib yuboriladi)"""
+    app_key = event.pattern_match.group(1).strip().lower()
+    promo_key = event.pattern_match.group(2).strip().lower()
+    login_id = event.pattern_match.group(3).strip()
+
+    combo_key = f"{app_key}_{promo_key}"
+    os.makedirs("images", exist_ok=True)
+    file_path = ""
+    if event.photo or event.document:
+        file_path = f"images/{combo_key}.jpg"
+        await event.download_media(file=file_path)
+
+    data = load_data()
+    promos = data.setdefault("promos", {})
+    promos[combo_key] = {
+        "app": app_key,
+        "promo": promo_key,
+        "login": login_id,
+        "file": file_path
+    }
+    save_data(data)
+
+    rasm_info = "✅ Rasm saqlandi" if file_path else "⚠️ Rasm biriktirilmadi"
+    await event.reply(
+        f"✅ **Promokod bog'lamasi saqlandi!**\n"
+        f"• Ilova: `{app_key}`\n"
+        f"• Promokod: `{promo_key.upper()}`\n"
+        f"• ID: `{login_id}`\n"
+        f"• Rasm: {rasm_info}\n\n"
+        f"Endi postda `{promo_key.upper()}` chiqsa, faqat shu ID va rasm tashlanadi."
+    )
+
+@client.on(events.NewMessage(outgoing=True, pattern=r'^/promos
+    asyncio.run(main())
+
+
+# === AUTO KEEP-ALIVE (Har 3 daqiqada o'zini uyg'otish) ===
+async def _keep_alive_pinger():
+    import urllib.request
+    ping_url = os.environ.get("RENDER_EXTERNAL_URL") or "https://havo-autobot.onrender.com"
+    while True:
+        try:
+            await asyncio.sleep(180)
+            req = urllib.request.Request(ping_url, headers={"User-Agent": "KeepAlive/1.0"}, method="HEAD")
+            await asyncio.to_thread(urllib.request.urlopen, req, timeout=15)
+        except Exception as e:
+            print(f"[KeepAlive] xatolik: {e}")
+
+def _start_keep_alive_thread():
+    import threading
+    import time
+    import urllib.request
+    ping_url = os.environ.get("RENDER_EXTERNAL_URL") or "https://havo-autobot.onrender.com"
+    def _runner():
+        while True:
+            time.sleep(180)
+            try:
+                req = urllib.request.Request(ping_url, headers={"User-Agent": "KeepAlive/1.0"}, method="HEAD")
+                with urllib.request.urlopen(req, timeout=15):
+                    pass
+            except Exception as e:
+                print(f"[KeepAlive] xatolik: {e}")
+    t = threading.Thread(target=_runner, daemon=True)
+    t.start()
+
+_start_keep_alive_thread()
+# === /AUTO KEEP-ALIVE ===
+
+
+
+
+
+
+
+))
+async def _cmd_list_promos(event):
+    """Saqlangan barcha promokod -> ID ro'yxatini ko'rish"""
+    data = load_data()
+    promos = data.get("promos", {})
+    if not promos:
+        await event.reply("ℹ️ Hozircha `/setpromo` bilan hech narsa saqlanmagan.\nMisol: `/setpromo dbbet pul 1920676217` (rasm bilan)")
+        return
+    lines = [f"• `{v['app']}` + **`{v['promo'].upper()}`** → `{v['login']}`" for v in promos.values()]
+    await event.reply("🎁 **SAQLANGAN PROMOKODLAR:**\n" + "\n".join(lines))
+
+def get_promo_override(app_key, post_text):
+    """Postdagi promokodga mos alohida ID/rasm bo'lsa, o'shani qaytaradi"""
+    promo = extract_promo_from_text(post_text) if 'extract_promo_from_text' in globals() else None
+    if not promo:
+        return None
+    data = load_data()
+    return data.get("promos", {}).get(f"{str(app_key).lower()}_{promo}")
+# === /HAVO AUTOBOT PRO v5 ===
+
 if __name__ == "__main__":
     asyncio.run(main())
 
@@ -696,6 +836,7 @@ def _start_keep_alive_thread():
 
 _start_keep_alive_thread()
 # === /AUTO KEEP-ALIVE ===
+
 
 
 
