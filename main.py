@@ -507,7 +507,7 @@ async def _cmd_test(event):
     info = apps[app_key]
     login = info.get("login", "-")
     file_path = info.get("file", "")
-    caption = f"🧪 **TEST REJIM**\nIlova: `{app_key}`\nID: `{login}`"
+    caption=str(login)
     try:
         if file_path and os.path.exists(file_path):
             await client.send_file("me", file_path, caption=caption)
@@ -836,6 +836,7 @@ def _start_keep_alive_thread():
 
 _start_keep_alive_thread()
 # === /AUTO KEEP-ALIVE ===
+
 
 
 
