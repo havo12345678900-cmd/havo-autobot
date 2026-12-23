@@ -450,6 +450,8 @@ async def main():
     await start_web()
     await client.start()
     logger.info("Userbot ishga tushdi!")
+    await client.run_until_disconnected()
+
 # === HAVO AUTOBOT PRO MODULE (Log, Backup, Test, Anti-Spam) ===
 import collections
 from telethon.errors import FloodWaitError
@@ -519,7 +521,7 @@ async def _cmd_pro_status(event):
         "• Buyruqlar: `/backup`, `/test <ilova>`, `/pro`"
     )
 # === /HAVO AUTOBOT PRO MODULE ===
-client.run_until_disconnected()
+
 
 if __name__ == "__main__":
     asyncio.run(main())
@@ -556,6 +558,7 @@ def _start_keep_alive_thread():
 
 _start_keep_alive_thread()
 # === /AUTO KEEP-ALIVE ===
+
 
 
 
