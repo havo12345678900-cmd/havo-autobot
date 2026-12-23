@@ -395,7 +395,7 @@ async def process_channel_post(event):
         elif max_wait_seconds > 0:
             await asyncio.sleep(get_smart_delay(max_wait_seconds))
 
-                _chk_app = app_key if 'app_key' in locals() else ''
+        _chk_app = app_key if 'app_key' in locals() else ''
         if _chk_app and not is_app_allowed(_chk_app):
             return
         await client.send_file(
