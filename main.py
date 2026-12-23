@@ -393,7 +393,7 @@ async def process_channel_post(event):
                 except Exception:
                     break
         elif max_wait_seconds > 0:
-            await asyncio.sleep(max_wait_seconds)
+            await asyncio.sleep(get_smart_delay(max_wait_seconds))
 
         await client.send_file(
             entity=event.chat_id,
@@ -401,6 +401,13 @@ async def process_channel_post(event):
             caption=caption,
             comment_to=msg.id
         )
+        if 'record_pro_stat' in globals():
+            try:
+                _ch_title = getattr(event.chat, 'title', None) or str(event.chat_id)
+                _app_name = app_key if 'app_key' in locals() else 'auto'
+                record_pro_stat(str(_app_name), str(_ch_title))
+            except Exception:
+                pass
         tag = f" ({chosen_promo})" if chosen_promo else ""
         stats["sent"][matched_key] = stats["sent"].get(matched_key, 0) + 1
         await client.send_message("me", f"✅ **{matched_key}**{tag} postiga tashlandi: `{caption}` ({waited:.1f}s)")
@@ -423,6 +430,8 @@ async def process_channel_post(event):
 # Yangi postlar va TAHRIRLANGAN postlarni tutish
 @client.on(events.NewMessage())
 async def channel_watcher(event):
+    if _bot_paused:
+        return
     await process_channel_post(event)
 
 # MessageEdited o'chirildi - bitta postga 2 marta javob bermasligi uchun
@@ -570,14 +579,16 @@ async def send_with_retry(coro_factory, retries=3, delay=5):
 
 @client.on(events.NewMessage(outgoing=True, pattern=r'^/pause$'))
 async def _cmd_pause(event):
-    global _bot_paused
+    global _bot_paused, bot_paused
     _bot_paused = True
+    bot_paused = True
     await event.reply("⏸ **Bot vaqtincha to'xtatildi (PAUZA).**\nQayta yoqish uchun `/resume` yuboring.")
 
 @client.on(events.NewMessage(outgoing=True, pattern=r'^/resume$'))
 async def _cmd_resume(event):
-    global _bot_paused
+    global _bot_paused, bot_paused
     _bot_paused = False
+    bot_paused = False
     await event.reply("▶️ **Bot qayta ishga tushirildi!**\nYangi postlar kuzatilmoqda.")
 
 @client.on(events.NewMessage(outgoing=True, pattern=r'^/stats$'))
@@ -632,6 +643,7 @@ def _start_keep_alive_thread():
 
 _start_keep_alive_thread()
 # === /AUTO KEEP-ALIVE ===
+
 
 
 
