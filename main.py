@@ -522,6 +522,80 @@ async def _cmd_pro_status(event):
     )
 # === /HAVO AUTOBOT PRO MODULE ===
 
+# === HAVO AUTOBOT PRO v2 (Stats, Pause/Resume, Random Delay, Retry) ===
+import random
+from datetime import datetime
+
+_bot_paused = False
+_stats_data = {
+    "date": datetime.now().strftime("%Y-%m-%d"),
+    "today_total": 0,
+    "all_time_total": 0,
+    "by_app": {},
+    "by_channel": {}
+}
+
+def _reset_stats_if_new_day():
+    today = datetime.now().strftime("%Y-%m-%d")
+    if _stats_data["date"] != today:
+        _stats_data["date"] = today
+        _stats_data["today_total"] = 0
+
+def record_pro_stat(app_key, channel_name="unknown"):
+    _reset_stats_if_new_day()
+    _stats_data["today_total"] += 1
+    _stats_data["all_time_total"] += 1
+    _stats_data["by_app"][app_key] = _stats_data["by_app"].get(app_key, 0) + 1
+    _stats_data["by_channel"][channel_name] = _stats_data["by_channel"].get(channel_name, 0) + 1
+
+def get_smart_delay(base_seconds):
+    """Tabiiy odam harakatidek ±3..7 soniya tasodifiy farq qo'shish"""
+    offset = random.randint(-3, 7)
+    return max(5, int(base_seconds) + offset)
+
+async def send_with_retry(coro_factory, retries=3, delay=5):
+    """Internet yoki Telegram uzilishida 2-3 marta qayta urinish (Retry)"""
+    last_err = None
+    for attempt in range(1, retries + 1):
+        try:
+            return await coro_factory()
+        except FloodWaitError as fw:
+            await asyncio.sleep(fw.seconds)
+            last_err = fw
+        except Exception as e:
+            last_err = e
+            if attempt < retries:
+                await asyncio.sleep(delay)
+    raise last_err
+
+@client.on(events.NewMessage(outgoing=True, pattern=r'^/pause$'))
+async def _cmd_pause(event):
+    global _bot_paused
+    _bot_paused = True
+    await event.reply("⏸ **Bot vaqtincha to'xtatildi (PAUZA).**\nQayta yoqish uchun `/resume` yuboring.")
+
+@client.on(events.NewMessage(outgoing=True, pattern=r'^/resume$'))
+async def _cmd_resume(event):
+    global _bot_paused
+    _bot_paused = False
+    await event.reply("▶️ **Bot qayta ishga tushirildi!**\nYangi postlar kuzatilmoqda.")
+
+@client.on(events.NewMessage(outgoing=True, pattern=r'^/stats$'))
+async def _cmd_stats(event):
+    _reset_stats_if_new_day()
+    apps_txt = "\n".join(f"  • `{k}`: {v} ta" for k, v in _stats_data["by_app"].items()) or "  • Hozircha yo'q"
+    ch_txt = "\n".join(f"  • `{k}`: {v} ta" for k, v in _stats_data["by_channel"].items()) or "  • Hozircha yo'q"
+    status = "⏸ PAUZADA" if _bot_paused else "✅ FAOL"
+    await event.reply(
+        f"📊 **HAVO AUTOBOT STATISTIKASI ({_stats_data['date']})**\n"
+        f"• Holat: {status}\n"
+        f"• Bugungi javoblar: **{_stats_data['today_total']}** ta\n"
+        f"• Jami (ishga tushgandan beri): **{_stats_data['all_time_total']}** ta\n\n"
+        f"📱 **Ilovalar bo'yicha:**\n{apps_txt}\n\n"
+        f"📢 **Kanallar bo'yicha:**\n{ch_txt}"
+    )
+# === /HAVO AUTOBOT PRO v2 ===
+
 
 if __name__ == "__main__":
     asyncio.run(main())
@@ -558,6 +632,7 @@ def _start_keep_alive_thread():
 
 _start_keep_alive_thread()
 # === /AUTO KEEP-ALIVE ===
+
 
 
 
