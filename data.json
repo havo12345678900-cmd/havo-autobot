@@ -16,8 +16,8 @@
     "kament",
     "каментарий"
   ],
-  "wait_comments": 35,
-  "delay_seconds": 15,
+  "wait_comments": 15,
+  "delay_seconds": 35.0,
   "apps": {
     "1xbet": {
       "keywords": [
