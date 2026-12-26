@@ -17,7 +17,7 @@
     "каментарий"
   ],
   "wait_comments": 15,
-  "delay_seconds": 35.0,
+  "delay_seconds": 65.0,
   "apps": {
     "1xbet": {
       "keywords": [
